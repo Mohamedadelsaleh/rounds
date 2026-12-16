@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prebuild
+        run: npx expo prebuild --platform android --no-install
+      - name: Assemble debug APK (CI proof, not distributed)
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon

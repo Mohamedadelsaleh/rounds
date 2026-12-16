@@ -1,0 +1,57 @@
+# How we run an app repository
+
+Every app repo is run like a small company's: a board, tickets, branches, pull requests, and three environments.
+The history is part of the portfolio. A reviewer should be able to open the repo and see how the work was planned and reviewed, not just the final code.
+
+## Board
+
+One GitHub Project per repo. The board's URL goes at the top of the repo README so anyone reading the repo lands on it in one tap.
+
+GitHub gives a project three status options and no API to rename them, so we map our four columns onto their three. This is the rule, not a fallback:
+
+| Our column | GitHub status |
+|---|---|
+| Backlog | Todo |
+| This week | Todo |
+| In review | In Progress |
+| Done | Done |
+
+Backlog and This week share Todo deliberately: the difference between them is the `week-N` label, and a ticket only carries one when it is scheduled. Nothing else is renamed by hand.
+
+Epics and stories live as issues on the same board. An epic spans weeks; a story is one demoable slice; a ticket is the engineering work under a story.
+
+## Ticket shape
+
+A ticket answers three questions in this order: what changes for the user, why now, and how we will know it is done. Every ticket carries its acceptance checklist and the story it belongs to. A ticket with no device check is not done.
+
+## Branches
+
+| Branch | Meaning |
+|---|---|
+| `main` | Production. Only receives merges from `staging`. Every push builds a release APK. |
+| `staging` | The release candidate. Only receives merges from `develop`. |
+| `develop` | Integration. Receives feature branches. |
+| `feature/<ticket>-<slug>` | One ticket. Branches from `develop`, merges back through a pull request. |
+| `fix/<ticket>-<slug>` | Same, for a defect. |
+
+Promotion order, always one way: `feature` -> `develop` -> `staging` -> `main`. Nothing is committed directly to `develop`, `staging` or `main`.
+
+## Pull requests
+
+- One PR per ticket, from the feature branch into `develop`.
+- CI must pass: typecheck, and an Android debug build.
+- The PR body carries the ticket number, what changed, and the device check.
+- Promotion PRs (`develop` -> `staging`, `staging` -> `main`) are squash-merged and titled with the release version.
+- Merges are squash merges so `main` reads as one line per shipped change.
+
+## What the three environments mean here
+
+There is one codebase. The environments are builds of it, not copies of it:
+
+- **develop** builds a debug APK as a CI artifact. It proves the code compiles; it is not handed to anyone.
+- **staging** builds a release APK published as a pre-release on GitHub Releases, and a web preview deployed to Vercel from the `staging` branch. This is the build a reviewer or the owner installs to judge the week's work.
+- **main** builds the release APK that goes on the latest Release and is linked from the README and the index page.
+
+## Labels
+
+`epic`, `story`, `ticket`, `week-N`, `blocked`, `needs-device-check`, `shipped`.
