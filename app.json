@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "RN App",
-    "slug": "rn-app",
+    "name": "Rounds",
+    "slug": "rounds",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
-      "package": "com.mohamedadel.rnapp",
+      "package": "com.mohamedadel.rounds",
       "versionCode": 1
     },
     "plugins": [
