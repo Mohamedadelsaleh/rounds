@@ -23,4 +23,4 @@ jobs:
         run: npx expo prebuild --platform android --no-install
       - name: Assemble debug APK (CI proof, not distributed)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon || (echo 'first attempt failed, retrying once'; sleep 15; ./gradlew assembleDebug --no-daemon)
