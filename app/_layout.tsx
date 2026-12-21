@@ -5,14 +5,32 @@ import {
 } from '@expo-google-fonts/barlow-semi-condensed';
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
+import { useSession } from '../src/lib/session';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 
 function Shell() {
   const { scheme, colors } = useTheme();
+  const status = useSession((state) => state.status);
+  const hydrate = useSession((state) => state.hydrate);
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  useEffect(() => {
+    if (status === 'loading') return;
+    const onSignIn = segments[0] === 'sign-in';
+    if (status === 'signedOut' && !onSignIn) router.replace('/sign-in');
+    if (status === 'signedIn' && onSignIn) router.replace('/');
+  }, [status, segments, router]);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
