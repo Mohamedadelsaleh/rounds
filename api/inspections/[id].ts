@@ -1,0 +1,118 @@
+import { ObjectId } from 'mongodb';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+import { getDb } from '../_lib/db';
+import { requireUser } from '../_lib/guard';
+import { fail, json, readJson, requireMethod } from '../_lib/http';
+
+type Response = { itemKey: string; result: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
+type Body = { responses?: Response[] };
+
+type Item = { key: string; required?: boolean };
+
+/** The server computes the score from the answers. A client-sent score is never trusted. */
+function scoreResponses(sections: { items: Item[] }[], responses: Response[]) {
+  const items = sections.flatMap((section) => section.items);
+  const byKey = new Map(responses.map((response) => [response.itemKey, response]));
+  let passed = 0;
+  let failed = 0;
+  let na = 0;
+  const missing: string[] = [];
+
+  for (const item of items) {
+    const answer = byKey.get(item.key);
+    if (!answer) {
+      if (item.required) missing.push(item.key);
+      continue;
+    }
+    if (answer.result === 'pass') passed += 1;
+    else if (answer.result === 'fail') failed += 1;
+    else na += 1;
+  }
+
+  return { passed, failed, na, total: items.length, missing };
+}
+
+/** GET one inspection with its template; PATCH the answers; POST .../submit freezes it. */
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const userId = await requireUser(req, res);
+  if (!userId) return;
+
+  const id = typeof req.query.id === 'string' ? req.query.id : '';
+  if (!ObjectId.isValid(id)) {
+    fail(res, 400, 'invalid_id', 'That inspection id is not valid.');
+    return;
+  }
+
+  const db = await getDb();
+  const inspections = db.collection('inspections');
+  const inspection = await inspections.findOne({ _id: new ObjectId(id), inspectorId: userId });
+  if (!inspection) {
+    fail(res, 404, 'inspection_not_found', 'That inspection is not yours.');
+    return;
+  }
+
+  if (req.method === 'GET') {
+    const template = await db.collection('templates').findOne({ _id: inspection.templateId });
+    json(res, 200, {
+      id: String(inspection._id),
+      status: inspection.status,
+      siteName: inspection.siteName,
+      templateName: inspection.templateName,
+      startedAt: inspection.startedAt,
+      submittedAt: inspection.submittedAt ?? null,
+      responses: inspection.responses ?? [],
+      score: inspection.score ?? null,
+      sections: template?.sections ?? [],
+    });
+    return;
+  }
+
+  if (req.method === 'PATCH') {
+    if (inspection.status === 'submitted') {
+      fail(res, 409, 'already_submitted', 'A submitted inspection cannot be changed.');
+      return;
+    }
+    const body = await readJson<Body>(req);
+    if (!Array.isArray(body?.responses)) {
+      fail(res, 400, 'invalid_request', 'Send the answers as a list.');
+      return;
+    }
+    await inspections.updateOne({ _id: inspection._id }, { $set: { responses: body.responses, updatedAt: new Date() } });
+    json(res, 200, { ok: true, responses: body.responses.length });
+    return;
+  }
+
+  if (req.method === 'POST' && req.query.action === 'submit') {
+    if (inspection.status === 'submitted') {
+      json(res, 200, { ok: true, alreadySubmitted: true, score: inspection.score });
+      return;
+    }
+    const template = await db.collection('templates').findOne({ _id: inspection.templateId });
+    const sections = (template?.sections ?? []) as { items: Item[] }[];
+    const score = scoreResponses(sections, (inspection.responses ?? []) as Response[]);
+
+    if (score.missing.length > 0) {
+      fail(res, 400, 'incomplete', `Still to answer: ${score.missing.length} required item(s).`);
+      return;
+    }
+
+    const submittedAt = new Date();
+    await inspections.updateOne(
+      { _id: inspection._id },
+      { $set: { status: 'submitted', submittedAt, score: { passed: score.passed, failed: score.failed, na: score.na, total: score.total } } },
+    );
+    await db
+      .collection('sites')
+      .updateOne(
+        { _id: inspection.siteId },
+        { $set: { lastInspection: { submittedAt, score: { passed: score.passed, total: score.total } } } },
+      );
+
+    json(res, 200, { ok: true, submittedAt, score });
+    return;
+  }
+
+  res.setHeader('allow', 'GET, PATCH, POST');
+  fail(res, 405, 'method_not_allowed', 'Use GET, PATCH, or POST with action=submit.');
+}
