@@ -45,6 +45,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     name: site.name,
     client: site.client,
     address: site.address,
+    lastInspection: site.lastInspection
+      ? { submittedAt: site.lastInspection.submittedAt, score: site.lastInspection.score }
+      : null,
     templates: templates.map((template) => ({
       id: String(template._id),
       name: template.name,
