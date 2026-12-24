@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useStartInspection } from '../../src/lib/inspections';
 import { useSite } from '../../src/lib/sites';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { radius, space, touchTarget, type as typography } from '../../src/theme/tokens';
@@ -9,7 +10,19 @@ import { radius, space, touchTarget, type as typography } from '../../src/theme/
 export default function SiteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const router = useRouter();
   const { data, isLoading, isError, error, refetch } = useSite(id);
+  const startInspection = useStartInspection();
+
+  async function start(templateId: string) {
+    if (!id) return;
+    try {
+      const draft = await startInspection.mutateAsync({ siteId: id, templateId });
+      router.push(`/inspection/${draft.id}`);
+    } catch (startError) {
+      Alert.alert('Could not start', startError instanceof Error ? startError.message : 'Try again.');
+    }
+  }
 
   if (isLoading) {
     return (
@@ -84,12 +97,22 @@ export default function SiteDetailScreen() {
                   <Text style={[styles.badgeLabel, { color: colors.muted }]}>v{template.version}</Text>
                 </View>
               </View>
-              <View style={[styles.startRow, { borderColor: colors.line }]}>
-                <Ionicons name="construct-outline" size={16} color={colors.muted} />
-                <Text style={[styles.muted, { color: colors.muted, flex: 1 }]}>
-                  Starting a checklist arrives with the next ticket.
-                </Text>
-              </View>
+              <Pressable
+                onPress={() => void start(template.id)}
+                disabled={startInspection.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={`Start ${template.name}`}
+                style={({ pressed }) => [
+                  styles.startButton,
+                  { backgroundColor: pressed ? colors.raised : colors.accent, opacity: startInspection.isPending ? 0.7 : 1 },
+                ]}
+              >
+                {startInspection.isPending ? (
+                  <ActivityIndicator color={colors.onAccent} />
+                ) : (
+                  <Text style={[styles.startLabel, { color: colors.onAccent }]}>Start inspection</Text>
+                )}
+              </Pressable>
             </View>
           ))
         )}
@@ -110,7 +133,8 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   badge: { paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill },
   badgeLabel: { fontFamily: typography.data, fontSize: typography.size.xs },
-  startRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  startButton: { minHeight: touchTarget, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginTop: space.md },
+  startLabel: { fontFamily: typography.bodySemi, fontSize: typography.size.sm },
   primary: { marginTop: space.md, paddingHorizontal: space.xl, minHeight: touchTarget, justifyContent: 'center', borderRadius: radius.md },
   primaryLabel: { fontFamily: typography.bodySemi, fontSize: typography.size.sm },
 });
