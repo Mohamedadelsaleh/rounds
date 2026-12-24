@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { ApiError, authorized } from './api';
 import { useSession } from './session';
 
-type Options = { method?: 'GET' | 'POST'; body?: unknown };
+type Options = { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown };
 
 /**
  * A GET/POST bound to the current session. A 401 refreshes once and retries; if the refresh itself

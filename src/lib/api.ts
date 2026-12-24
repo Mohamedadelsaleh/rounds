@@ -17,7 +17,7 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH';
   body?: unknown;
   accessToken?: string;
 };
@@ -86,7 +86,7 @@ export async function me(accessToken: string): Promise<User> {
 export async function authorized<T>(
   path: string,
   options: {
-    method?: 'GET' | 'POST';
+    method?: 'GET' | 'POST' | 'PATCH';
     body?: unknown;
     accessToken: string;
     refreshToken: string;
