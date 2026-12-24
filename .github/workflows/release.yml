@@ -28,7 +28,13 @@ jobs:
             echo "ABI splits are missing from app/build.gradle"; exit 1; }
       - name: Build release APKs
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon || (echo 'first attempt failed, retrying once'; sleep 15; ./gradlew assembleRelease --no-daemon)
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon && exit 0
+            echo "gradle attempt $attempt failed"
+            sleep $((attempt * 30))
+          done
+          exit 1
       - name: Collect APKs
         run: |
           mkdir -p out
