@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useStartInspection } from '../../src/lib/inspections';
@@ -17,16 +17,30 @@ export default function SiteDetailScreen() {
   // One pending start at a time, and we remember which card asked for it. The mutation's own
   // isPending is shared by every card, so using it per card made all of them load at once.
   const [startingId, setStartingId] = useState<string | null>(null);
+  // This screen stays mounted under the run screen, so "pending" has to be tied to being on
+  // screen. Coming back from the run screen means the tap is over: every card goes idle again.
+  const onScreen = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      onScreen.current = true;
+      setStartingId(null);
+      return () => {
+        onScreen.current = false;
+      };
+    }, []),
+  );
 
   async function start(templateId: string) {
     if (!id || startingId) return;
     setStartingId(templateId);
     try {
       const draft = await startInspection.mutateAsync({ siteId: id, templateId });
-      // Not cleared on success on purpose: the screen is navigating away, and clearing it would
-      // re-open every button for a second tap during the transition.
+      // Still not cleared on success: the screen is navigating away and a second tap during the
+      // transition must not fire a second request. The focus effect clears it on the way back.
+      if (!onScreen.current) return;
       router.push(`/inspection/${draft.id}`);
     } catch (startError) {
+      if (!onScreen.current) return;
       setStartingId(null);
       Alert.alert('Could not start', startError instanceof Error ? startError.message : 'Try again.');
     }
