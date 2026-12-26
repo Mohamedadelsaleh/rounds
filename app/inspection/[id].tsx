@@ -48,6 +48,7 @@ export default function InspectionRunScreen() {
   }
 
   async function next() {
+    if (busy) return;
     const missing = missingInCurrentSection();
     if (missing.length > 0) {
       Alert.alert('Still to answer', `${missing.length} required item${missing.length > 1 ? 's' : ''} in this section.`);
@@ -189,11 +190,13 @@ export default function InspectionRunScreen() {
           {step > 0 ? (
             <Pressable
               onPress={() => setStep(step - 1)}
+              disabled={busy}
               accessibilityRole="button"
               accessibilityLabel="Previous section"
-              style={[styles.secondary, { borderColor: colors.line }]}
+              accessibilityState={{ disabled: busy }}
+              style={[styles.secondary, { borderColor: colors.line, opacity: busy ? 0.4 : 1 }]}
             >
-              <Text style={{ color: colors.text, fontFamily: typography.bodyMedium }}>Back</Text>
+              <Text style={{ color: busy ? colors.muted : colors.text, fontFamily: typography.bodyMedium }}>Back</Text>
             </Pressable>
           ) : null}
           <Pressable

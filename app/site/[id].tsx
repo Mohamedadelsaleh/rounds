@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useStartInspection } from '../../src/lib/inspections';
@@ -13,13 +14,20 @@ export default function SiteDetailScreen() {
   const router = useRouter();
   const { data, isLoading, isError, error, refetch } = useSite(id);
   const startInspection = useStartInspection();
+  // One pending start at a time, and we remember which card asked for it. The mutation's own
+  // isPending is shared by every card, so using it per card made all of them load at once.
+  const [startingId, setStartingId] = useState<string | null>(null);
 
   async function start(templateId: string) {
-    if (!id) return;
+    if (!id || startingId) return;
+    setStartingId(templateId);
     try {
       const draft = await startInspection.mutateAsync({ siteId: id, templateId });
+      // Not cleared on success on purpose: the screen is navigating away, and clearing it would
+      // re-open every button for a second tap during the transition.
       router.push(`/inspection/${draft.id}`);
     } catch (startError) {
+      setStartingId(null);
       Alert.alert('Could not start', startError instanceof Error ? startError.message : 'Try again.');
     }
   }
@@ -84,37 +92,52 @@ export default function SiteDetailScreen() {
             <Text style={[styles.muted, { color: colors.muted }]}>No checklist templates are published yet.</Text>
           </View>
         ) : (
-          data.templates.map((template) => (
-            <View key={template.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-              <View style={styles.rowBetween}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.value, { color: colors.text }]}>{template.name}</Text>
-                  <Text style={[styles.muted, { color: colors.muted }]}>
-                    {template.sections} sections · {template.items} items · v{template.version}
-                  </Text>
+          data.templates.map((template) => {
+            const isStarting = startingId === template.id;
+            const isBlocked = startingId !== null && !isStarting;
+            return (
+              <View key={template.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.value, { color: colors.text }]}>{template.name}</Text>
+                    <Text style={[styles.muted, { color: colors.muted }]}>
+                      {template.sections} sections · {template.items} items · v{template.version}
+                    </Text>
+                  </View>
+                  <View style={[styles.badge, { backgroundColor: colors.raised }]}>
+                    <Text style={[styles.badgeLabel, { color: colors.muted }]}>v{template.version}</Text>
+                  </View>
                 </View>
-                <View style={[styles.badge, { backgroundColor: colors.raised }]}>
-                  <Text style={[styles.badgeLabel, { color: colors.muted }]}>v{template.version}</Text>
-                </View>
+                <Pressable
+                  onPress={() => void start(template.id)}
+                  disabled={startingId !== null}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Start ${template.name}`}
+                  accessibilityState={{ disabled: startingId !== null, busy: isStarting }}
+                  style={({ pressed }) => [
+                    styles.startButton,
+                    {
+                      backgroundColor: isStarting
+                        ? colors.accent
+                        : isBlocked
+                          ? colors.raised
+                          : pressed
+                            ? colors.raised
+                            : colors.accent,
+                    },
+                  ]}
+                >
+                  {isStarting ? (
+                    <ActivityIndicator color={colors.onAccent} />
+                  ) : (
+                    <Text style={[styles.startLabel, { color: isBlocked ? colors.muted : colors.onAccent }]}>
+                      Start inspection
+                    </Text>
+                  )}
+                </Pressable>
               </View>
-              <Pressable
-                onPress={() => void start(template.id)}
-                disabled={startInspection.isPending}
-                accessibilityRole="button"
-                accessibilityLabel={`Start ${template.name}`}
-                style={({ pressed }) => [
-                  styles.startButton,
-                  { backgroundColor: pressed ? colors.raised : colors.accent, opacity: startInspection.isPending ? 0.7 : 1 },
-                ]}
-              >
-                {startInspection.isPending ? (
-                  <ActivityIndicator color={colors.onAccent} />
-                ) : (
-                  <Text style={[styles.startLabel, { color: colors.onAccent }]}>Start inspection</Text>
-                )}
-              </Pressable>
-            </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </>
