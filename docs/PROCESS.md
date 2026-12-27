@@ -67,3 +67,11 @@ the deploy fails afterwards, and production keeps serving the previous commit.
 - `scripts/check-api-functions.mjs` fails CI above twelve.
 - The `assert-deployed` job in the release workflow asks production which commit it is running
   and fails when the answer is not the commit that was just pushed.
+
+## A deploy is only good when its routes answer
+
+`assert-deployed` proves which commit production is serving. `smoke-deploy` proves that commit
+works: `scripts/smoke-api.mjs` calls every public route and fails the run on anything unexpected,
+404 above all. It runs after every push to main, and it can be run by hand against any base URL:
+
+    node scripts/smoke-api.mjs https://rounds-one-sage.vercel.app

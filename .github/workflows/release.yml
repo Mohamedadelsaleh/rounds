@@ -74,3 +74,17 @@ jobs:
           done
           echo "production is still not serving $GITHUB_SHA after about 13 minutes"
           exit 1
+
+  smoke-deploy:
+    # The commit check above proves which code is live. This proves it works: every public route
+    # is called and anything unexpected fails the run. A green build, on the right commit, with
+    # every route answering 404 is exactly what this catches.
+    needs: assert-deployed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Every public route must answer
+        run: node scripts/smoke-api.mjs
