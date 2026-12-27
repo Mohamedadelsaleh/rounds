@@ -88,14 +88,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       fail(res, 400, 'invalid_request', 'Send the answers as a list.');
       return;
     }
-    // Photos are referenced by the id this API handed out. Anything else is rejected rather than
-    // stored, so an answer can never point at a photo the inspector does not own.
-    const badPhoto = body.responses.some((response) =>
-      (response.photoUrls ?? []).some((url) => !/^\/api\/photos\/[0-9a-f]{24}$/.test(url)),
-    );
-    if (badPhoto) {
+    // Evidence is checked, not trusted. Every photo id an answer points at must exist in the
+    // photos collection AND belong to this inspector; a string that looks like an id proves
+    // nothing, and a client can write any string it likes.
+    const photoUrls = body.responses.flatMap((response) => response.photoUrls ?? []);
+    const photoIds = [...new Set(photoUrls.map((url) => url.split('/').pop() ?? ''))];
+    const invalid = photoIds.filter((id) => !ObjectId.isValid(id));
+    if (invalid.length > 0) {
       fail(res, 400, 'bad_photo_url', 'Photos must be the ids this API returned.');
       return;
+    }
+    if (photoIds.length > 0) {
+      const owned = await db.collection('photos').countDocuments({
+        _id: { $in: photoIds.map((id) => new ObjectId(id)) },
+        inspectorId: userId,
+      });
+      if (owned !== photoIds.length) {
+        fail(res, 400, 'photo_not_found', 'One of those photos is not one of yours.');
+        return;
+      }
     }
     await inspections.updateOne({ _id: inspection._id }, { $set: { responses: body.responses, updatedAt: new Date() } });
     json(res, 200, { ok: true, responses: body.responses.length });
@@ -109,11 +120,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const template = await db.collection('templates').findOne({ _id: inspection.templateId });
     const sections = (template?.sections ?? []) as { items: Item[] }[];
-    const score = scoreResponses(sections, (inspection.responses ?? []) as Response[]);
+    const stored = (inspection.responses ?? []) as Response[];
+    const score = scoreResponses(sections, stored);
 
     if (score.missing.length > 0) {
       fail(res, 400, 'incomplete', `Still to answer: ${score.missing.length} required item(s).`);
       return;
+    }
+
+    // The answers were written earlier; the photos they point at are checked again here, so a
+    // submitted inspection can never carry a photo id that this inspector does not own.
+    const submittedPhotos = [...new Set(stored.flatMap((response) => response.photoUrls ?? []))];
+    if (submittedPhotos.length > 0) {
+      const ids = submittedPhotos.map((url) => url.split('/').pop() ?? '');
+      if (ids.some((id) => !ObjectId.isValid(id))) {
+        fail(res, 400, 'photo_not_found', 'One of those photos is not one of yours.');
+        return;
+      }
+      const owned = await db.collection('photos').countDocuments({
+        _id: { $in: ids.map((id) => new ObjectId(id)) },
+        inspectorId: userId,
+      });
+      if (owned !== ids.length) {
+        fail(res, 400, 'photo_not_found', 'One of those photos is not one of yours.');
+        return;
+      }
     }
 
     const submittedAt = new Date();
