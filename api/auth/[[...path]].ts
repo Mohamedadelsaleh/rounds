@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 import { fail } from '../_lib/http';
+import { segments } from '../_lib/route';
 import login from '../_routes/auth/login';
 import logout from '../_routes/auth/logout';
 import me from '../_routes/auth/me';
@@ -15,7 +16,7 @@ import refresh from '../_routes/auth/refresh';
  * and /api/me reaches this file through a rewrite in vercel.json.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = Array.isArray(req.query.path) ? req.query.path.filter(Boolean) : [];
+  const path = segments(req);
   const route = path[0];
 
   if (route === 'login' && path.length === 1) return login(req, res);

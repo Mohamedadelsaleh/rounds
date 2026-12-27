@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 import { fail } from '../_lib/http';
+import { segments } from '../_lib/route';
 import inspectionsId from '../_routes/work/inspections-id';
 import inspectionsIndex from '../_routes/work/inspections-index';
 import photos from '../_routes/work/photos';
@@ -14,7 +15,7 @@ import photos from '../_routes/work/photos';
  * instead of spending another slot.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = Array.isArray(req.query.path) ? req.query.path.filter(Boolean) : [];
+  const path = segments(req);
 
   if (path[0] === 'inspections' && path.length === 1) return inspectionsIndex(req, res);
   if (path[0] === 'inspections' && path.length === 2) {
