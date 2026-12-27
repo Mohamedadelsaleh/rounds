@@ -110,8 +110,10 @@ async function serve(req: VercelRequest, res: VercelResponse) {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const path = Array.isArray(req.query.path) ? req.query.path.filter(Boolean) : [];
-  if (req.method === 'POST' && path.length === 0) return upload(req, res);
+  // Vercel does not route the bare collection path to an optional catch-all, so the upload verb
+  // lives on /api/photos/upload rather than on /api/photos itself. Same function, one segment.
+  if (req.method === 'POST' && path.length === 1 && path[0] === 'upload') return upload(req, res);
   if (req.method === 'GET' && path.length === 1) return serve(req, res);
   res.setHeader('allow', 'GET, POST');
-  fail(res, 405, 'method_not_allowed', 'POST /api/photos to upload, GET /api/photos/:id to read one back.');
+  fail(res, 405, 'method_not_allowed', 'POST /api/photos/upload to upload, GET /api/photos/:id to read one back.');
 }
