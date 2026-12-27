@@ -1,12 +1,13 @@
-import { hash as argonHash } from '@node-rs/argon2';
+import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
+import { ObjectId } from 'mongodb';
 import { randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 import { getDb } from '../_lib/db';
-import { fail, json, requireMethod } from '../_lib/http';
+import { fail, json, readJson, requireMethod } from '../_lib/http';
 
 /**
- * /api/dev/seed and /api/dev/demo-data
+ * /api/dev/seed, /api/dev/demo-data and /api/dev/reset-demo
  *
  * Both seed the empty demo database and both refuse once there is any data, so neither can ever
  * add accounts or overwrite work. They share one file because the free plan allows twelve
@@ -142,9 +143,56 @@ async function demoData(req: VercelRequest, res: VercelResponse) {
   json(res, 201, { sites: siteResult.insertedCount, templates: templateResult.insertedCount });
 }
 
+/**
+ * POST /api/dev/reset-demo - clears one inspector's inspections and photos.
+ *
+ * The demo account is shared, so the demo filled up with test passes and junk answers. Deleting a
+ * submitted inspection through the API is refused on purpose (a record you can delete is not
+ * evidence), so cleaning the demo needs its own door - and that door is opened with the account's
+ * own password, not with a flag anyone can send.
+ */
+async function resetDemo(req: VercelRequest, res: VercelResponse) {
+  if (!requireMethod(req, res, 'POST')) return;
+
+  const body = await readJson<{ email?: string; password?: string }>(req);
+  if (!body?.email || !body?.password) {
+    fail(res, 400, 'invalid_request', 'Send the account email and password.');
+    return;
+  }
+
+  const db = await getDb();
+  const user = await db.collection('users').findOne({ email: body.email.toLowerCase().trim() });
+  if (!user) {
+    fail(res, 401, 'invalid_credentials', 'That email and password do not match.');
+    return;
+  }
+  const ok = await argonVerify(user.passwordHash as string, body.password).catch(() => false);
+  if (!ok) {
+    fail(res, 401, 'invalid_credentials', 'That email and password do not match.');
+    return;
+  }
+
+  const owner = user._id as ObjectId;
+  const inspections = await db.collection('inspections').find({ inspectorId: owner }).toArray();
+  const photoIds = inspections
+    .flatMap((inspection) => (inspection.responses ?? []) as { photoUrls?: string[] }[])
+    .flatMap((response) => response.photoUrls ?? [])
+    .map((url) => url.split('/').pop() ?? '')
+    .filter(Boolean);
+
+  const deletedInspections = await db.collection('inspections').deleteMany({ inspectorId: owner });
+  const deletedPhotos = photoIds.length
+    ? await db.collection('photos').deleteMany({ inspectorId: owner })
+    : { deletedCount: 0 };
+  await db.collection('sites').updateMany({ inspectorIds: owner }, { $set: { lastInspection: null } });
+
+  json(res, 200, { inspections: deletedInspections.deletedCount, photos: deletedPhotos.deletedCount });
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
   if (action === 'seed') return seed(req, res);
   if (action === 'demo-data') return demoData(req, res);
-  fail(res, 404, 'unknown_action', 'Use /api/dev/seed or /api/dev/demo-data.');
+  if (action === 'reset-demo') return resetDemo(req, res);
+  fail(res, 404, 'unknown_action', 'Use /api/dev/seed, /api/dev/demo-data or /api/dev/reset-demo.');
 }

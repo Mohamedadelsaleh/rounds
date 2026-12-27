@@ -19,6 +19,41 @@ export type Inspection = {
   sections: TemplateSection[];
 };
 
+export type InspectionSummary = {
+  id: string;
+  siteId: string;
+  siteName: string;
+  templateName: string;
+  status: 'draft' | 'submitted';
+  startedAt: string;
+  submittedAt: string | null;
+  score: { passed: number; failed: number; na: number; total: number } | null;
+  photoCount: number;
+  firstPhotoUrl: string | null;
+};
+
+/** The inspector's own work, newest first. The tab that shows this used to be a hardcoded lie. */
+export function useInspections() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ['inspections'],
+    queryFn: () => api<{ count: number; inspections: InspectionSummary[] }>('/api/inspections'),
+    select: (data) => data.inspections,
+  });
+}
+
+export function useDiscardInspection(id: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ ok: boolean }>(`/api/inspections/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['inspections'] });
+      void queryClient.invalidateQueries({ queryKey: ['inspection', id] });
+    },
+  });
+}
+
 export function useInspection(id: string | undefined) {
   const api = useApi();
   return useQuery({
