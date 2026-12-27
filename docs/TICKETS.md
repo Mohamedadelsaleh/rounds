@@ -19,12 +19,21 @@ Epic: #1 · tickets: 16
 - [ ] #9 Checklists: server — templates and inspections create/patch/submit
 - [ ] #10 Checklists: run screen, one section at a time, progress, validation
 - [ ] #11 Checklists: review and submit
-- [ ] #12 Capture: camera and picker with crop and retake
-- [ ] #13 Capture: compress, signed upload, queue item with retry
-- [ ] #14 History: inspections list and read-only detail
 - [ ] #15 Docs: README pair (English + Arabic), screenshots, architecture diagram, demo data
 - [ ] #16 CI: typecheck, lint, jest on every PR; release APK on main
 - [x] #83 Rename the app from the template defaults to Rounds
+
+## Rounds v1.1 — photo capture and upload, history detail (week 2)
+
+Epic: #1 continues · tickets: 3
+
+- [ ] #12 Capture: camera and picker with crop and retake
+- [ ] #13 Capture: compress, upload, queue item with retry
+- [ ] #14 History: inspections list and read-only detail
+
+Photos are stored by this API in the app's own database, not on a third-party image host: no new
+account, no card, and the same auth as everything else. `POST /api/photos` stores, `GET /api/photos/:id`
+serves only to its owner, and a required photo blocks submit on the server.
 
 ## Rounds v2 — offline store, outbox, conflict rules, sync states
 
