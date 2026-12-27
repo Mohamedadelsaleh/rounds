@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../_lib/db';
-import { requireUser } from '../_lib/guard';
-import { json, requireMethod } from '../_lib/http';
+import { getDb } from '../../_lib/db';
+import { requireUser } from '../../_lib/guard';
+import { json, requireMethod } from '../../_lib/http';
 
 type Site = {
   _id: unknown;

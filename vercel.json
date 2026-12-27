@@ -1,0 +1,45 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/me",
+      "destination": "/api/auth/me"
+    },
+    {
+      "source": "/api/sites",
+      "destination": "/api/catalog/sites"
+    },
+    {
+      "source": "/api/sites/:id",
+      "destination": "/api/catalog/sites/:id"
+    },
+    {
+      "source": "/api/templates/:id",
+      "destination": "/api/catalog/templates/:id"
+    },
+    {
+      "source": "/api/inspections",
+      "destination": "/api/work/inspections"
+    },
+    {
+      "source": "/api/inspections/:id",
+      "destination": "/api/work/inspections/:id"
+    },
+    {
+      "source": "/api/photos/upload",
+      "destination": "/api/work/photos/upload"
+    },
+    {
+      "source": "/api/photos/:id",
+      "destination": "/api/work/photos/:id"
+    },
+    {
+      "source": "/api/dev/seed",
+      "destination": "/api/admin/dev/seed"
+    },
+    {
+      "source": "/api/dev/demo-data",
+      "destination": "/api/admin/dev/demo-data"
+    }
+  ]
+}

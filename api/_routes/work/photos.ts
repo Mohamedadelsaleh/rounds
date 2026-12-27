@@ -1,10 +1,10 @@
 import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../_lib/db';
-import { requireUser } from '../_lib/guard';
-import { fail, json, readJson, requireMethod } from '../_lib/http';
-import { segments } from '../_lib/route';
+import { getDb } from '../../_lib/db';
+import { requireUser } from '../../_lib/guard';
+import { fail, json, readJson, requireMethod } from '../../_lib/http';
+import { segments } from '../../_lib/route';
 
 type Body = {
   /** The compressed image, base64, without a data: prefix. */

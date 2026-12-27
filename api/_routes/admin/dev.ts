@@ -2,8 +2,8 @@ import { hash as argonHash } from '@node-rs/argon2';
 import { randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../_lib/db';
-import { fail, json, requireMethod } from '../_lib/http';
+import { getDb } from '../../_lib/db';
+import { fail, json, requireMethod } from '../../_lib/http';
 
 /**
  * /api/dev/seed and /api/dev/demo-data
