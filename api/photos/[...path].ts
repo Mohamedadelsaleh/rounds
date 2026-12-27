@@ -111,6 +111,9 @@ async function serve(req: VercelRequest, res: VercelResponse) {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const path = segments(req, 'photos');
+  // The handlers below read the id from req.query.path, and after a URL-derived match it is not
+  // set there. Put it back so one shape reaches both the dispatcher and the handlers.
+  req.query.path = path;
   // Vercel does not route the bare collection path to an optional catch-all, so the upload verb
   // lives on /api/photos/upload rather than on /api/photos itself. Same function, one segment.
   if (req.method === 'POST' && path.length === 1 && path[0] === 'upload') return upload(req, res);
