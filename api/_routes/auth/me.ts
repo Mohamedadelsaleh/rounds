@@ -1,9 +1,9 @@
 import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from './_lib/db';
-import { verifyAccessToken } from './_lib/auth';
-import { bearer, fail, json, requireMethod } from './_lib/http';
+import { getDb } from '../../_lib/db';
+import { verifyAccessToken } from '../../_lib/auth';
+import { bearer, fail, json, requireMethod } from '../../_lib/http';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireMethod(req, res, 'GET')) return;

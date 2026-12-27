@@ -55,3 +55,15 @@ There is one codebase. The environments are builds of it, not copies of it:
 ## Labels
 
 `epic`, `story`, `ticket`, `week-N`, `blocked`, `needs-device-check`, `shipped`.
+
+## The twelve-function ceiling
+
+Vercel's free plan allows twelve serverless functions per deployment, one per file in `api/`
+(files and folders starting with `_` are not functions). The failure is silent: the build passes,
+the deploy fails afterwards, and production keeps serving the previous commit.
+
+- The API is grouped into five functions: `auth`, `catalog`, `work`, `admin`, and `health`. New
+  routes go inside an existing group; public URLs are preserved with rewrites in `vercel.json`.
+- `scripts/check-api-functions.mjs` fails CI above twelve.
+- The `assert-deployed` job in the release workflow asks production which commit it is running
+  and fails when the answer is not the commit that was just pushed.

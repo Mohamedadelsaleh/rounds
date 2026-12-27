@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../_lib/db';
-import { hashToken } from '../_lib/auth';
-import { fail, json, readJson, requireMethod } from '../_lib/http';
+import { getDb } from '../../_lib/db';
+import { hashToken } from '../../_lib/auth';
+import { fail, json, readJson, requireMethod } from '../../_lib/http';
 
 type Body = { refreshToken?: string };
 
