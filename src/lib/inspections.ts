@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from './use-api';
 
-export type Answer = { itemKey: string; result: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
+export type Answer = { itemKey: string; result?: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
 
 export type TemplateItem = { key: string; label: string; type: 'pass_fail' | 'pass_fail_note' | 'photo'; required?: boolean; hint?: string };
 export type TemplateSection = { key: string; title: string; items: TemplateItem[] };
