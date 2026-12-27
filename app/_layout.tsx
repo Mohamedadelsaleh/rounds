@@ -28,9 +28,9 @@ function Shell() {
 
   useEffect(() => {
     if (status === 'loading') return;
-    const onSignIn = segments[0] === 'sign-in';
-    if (status === 'signedOut' && !onSignIn) router.replace('/sign-in');
-    if (status === 'signedIn' && onSignIn) router.replace('/');
+    const onAuthScreen = segments[0] === 'sign-in' || segments[0] === 'sign-up';
+    if (status === 'signedOut' && !onAuthScreen) router.replace('/sign-in');
+    if (status === 'signedIn' && onAuthScreen) router.replace('/');
   }, [status, segments, router]);
 
   return (

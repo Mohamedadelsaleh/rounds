@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,6 +19,7 @@ import { radius, space, touchTarget, type as typography } from '../src/theme/tok
 
 export default function SignInScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
   const signIn = useSession((state) => state.signIn);
   const error = useSession((state) => state.error);
 
@@ -119,6 +121,15 @@ export default function SignInScreen() {
             </Text>
           )}
         </Pressable>
+
+        <Pressable
+          onPress={() => router.push('/sign-up')}
+          accessibilityRole="button"
+          accessibilityLabel="Create an account"
+          style={styles.secondary}
+        >
+          <Text style={[styles.secondaryLabel, { color: colors.muted }]}>New here? Create an account</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -168,4 +179,6 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   buttonLabel: { fontFamily: typography.bodySemi, fontSize: typography.size.md },
+  secondary: { alignItems: 'center', paddingVertical: space.md },
+  secondaryLabel: { fontFamily: typography.body, fontSize: typography.size.sm, textDecorationLine: 'underline' },
 });
