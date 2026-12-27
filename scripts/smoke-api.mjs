@@ -26,7 +26,10 @@ const ROUTES = [
   { method: 'GET', path: `/api/inspections/${MISSING_ID}`, expect: [400, 401] },
   { method: 'POST', path: '/api/auth/login', body: {}, expect: [400] },
   { method: 'POST', path: '/api/auth/refresh', body: {}, expect: [400] },
+  { method: 'GET', path: `/api/photos/${MISSING_ID}`, expect: [400, 401] },
+  { method: 'POST', path: '/api/photos/upload', body: {}, expect: [401] },
   { method: 'GET', path: '/api/dev/seed', expect: [405] },
+  { method: 'POST', path: '/api/dev/seed', expect: [409] },
 ];
 
 let failed = 0;
