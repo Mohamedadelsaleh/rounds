@@ -5,7 +5,7 @@ import { getDb } from '../_lib/db';
 import { requireUser } from '../_lib/guard';
 import { fail, json, readJson, requireMethod } from '../_lib/http';
 
-type Response = { itemKey: string; result: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
+type Response = { itemKey: string; result?: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
 type Body = { responses?: Response[] };
 
 type Item = { key: string; type?: string; required?: boolean };
@@ -25,7 +25,9 @@ function scoreResponses(sections: { items: Item[] }[], responses: Response[]) {
 
   for (const item of items) {
     const answer = byKey.get(item.key);
-    if (!answer) {
+    // A note without a verdict is not an answer. The inspector's decision is the verdict, and
+    // only the inspector sets it.
+    if (!answer || !answer.result) {
       if (item.required) missing.push(item.key);
       continue;
     }

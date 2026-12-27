@@ -29,6 +29,9 @@ export default function InspectionRunScreen() {
   const [step, setStep] = useState(0);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A note is an annotation on an item, not a verdict. It lives on its own so that opening it,
+  // typing in it or saving it can never change the answer the inspector chose.
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Record<string, { status: 'uploading' | 'failed'; message?: string }>>({});
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const uploadPhoto = useUploadPhoto();
@@ -36,7 +39,7 @@ export default function InspectionRunScreen() {
   const sections = data?.sections ?? [];
   const section = sections[step];
   const totalItems = sections.reduce((sum, item) => sum + item.items.length, 0);
-  const answered = useMemo(() => Object.values(answers).length, [answers]);
+  const answered = useMemo(() => Object.values(answers).filter((answer) => Boolean(answer.result)).length, [answers]);
 
   function setAnswer(item: TemplateItem, result: Answer['result']) {
     setAnswers((current) => ({
@@ -59,7 +62,12 @@ export default function InspectionRunScreen() {
       const uploaded = await uploadPhoto.upload(outcome.photo);
       setAnswers((current) => ({
         ...current,
-        [item.key]: { itemKey: item.key, result: current[item.key]?.result ?? 'pass', note: current[item.key]?.note, photoUrls: [uploaded.url] },
+        [item.key]: {
+          itemKey: item.key,
+          result: current[item.key]?.result,
+          note: current[item.key]?.note ?? notes[item.key],
+          photoUrls: [uploaded.url],
+        },
       }));
       setPhotos((current) => {
         const next = { ...current };
@@ -74,12 +82,22 @@ export default function InspectionRunScreen() {
     }
   }
 
+  /** Everything worth sending: a verdict where one was chosen, a note where one was written. */
+  function buildResponses(): Answer[] {
+    const keys = new Set([...Object.keys(answers), ...Object.keys(notes)]);
+    return [...keys].map((key) => {
+      const answer = answers[key];
+      const note = notes[key] ?? answer?.note;
+      return { itemKey: key, result: answer?.result, note: note || undefined, photoUrls: answer?.photoUrls };
+    });
+  }
+
   function missingInCurrentSection(): TemplateItem[] {
     if (!section) return [];
     return section.items.filter((item) => {
       if (!item.required) return false;
       if (item.type === 'photo') return (answers[item.key]?.photoUrls?.length ?? 0) === 0;
-      return !answers[item.key];
+      return !answers[item.key]?.result;
     });
   }
 
@@ -91,7 +109,7 @@ export default function InspectionRunScreen() {
       return;
     }
     setBusy(true);
-    await saveAnswers.mutateAsync(Object.values(answers)).catch(() => undefined);
+    await saveAnswers.mutateAsync(buildResponses()).catch(() => undefined);
     setBusy(false);
     if (step < sections.length - 1) setStep(step + 1);
     else await finish();
@@ -102,7 +120,7 @@ export default function InspectionRunScreen() {
     const missing = all.filter((item) => {
       if (!item.required) return false;
       if (item.type === 'photo') return (answers[item.key]?.photoUrls?.length ?? 0) === 0;
-      return !answers[item.key];
+      return !answers[item.key]?.result;
     });
     if (missing.length > 0) {
       Alert.alert('Not finished', `${missing.length} required item${missing.length > 1 ? 's are' : ' is'} still unanswered.`);
@@ -110,7 +128,7 @@ export default function InspectionRunScreen() {
     }
     setBusy(true);
     try {
-      await saveAnswers.mutateAsync(Object.values(answers));
+      await saveAnswers.mutateAsync(buildResponses());
       const result = await submit.mutateAsync();
       Alert.alert(
         'Inspection submitted',
@@ -257,16 +275,11 @@ export default function InspectionRunScreen() {
                 </View>
                 )}
 
-                {item.type === 'photo' ? null : noteFor === item.key || answer?.note ? (
+                {item.type === 'photo' ? null : noteFor === item.key || notes[item.key] !== undefined || answer?.note ? (
                   <TextInput
-                    value={answer?.note ?? ''}
-                    onChangeText={(text) =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [item.key]: { itemKey: item.key, result: current[item.key]?.result ?? 'fail', note: text },
-                      }))
-                    }
-                    placeholder="What is wrong?"
+                    value={notes[item.key] ?? answer?.note ?? ''}
+                    onChangeText={(text) => setNotes((current) => ({ ...current, [item.key]: text }))}
+                    placeholder="Anything to record here"
                     placeholderTextColor={colors.muted}
                     style={[styles.note, { color: colors.text, borderColor: colors.line, backgroundColor: colors.ground }]}
                     multiline
