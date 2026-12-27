@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useInspection, useSaveAnswers, useSubmitInspection, type Answer, type TemplateItem } from '../../src/lib/inspections';
+import { captureWithCamera, pickFromLibrary, useUploadPhoto } from '../../src/lib/photos';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { radius, space, touchTarget, type as typography } from '../../src/theme/tokens';
 
@@ -28,6 +29,9 @@ export default function InspectionRunScreen() {
   const [step, setStep] = useState(0);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<Record<string, { status: 'uploading' | 'failed'; message?: string }>>({});
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const uploadPhoto = useUploadPhoto();
 
   const sections = data?.sections ?? [];
   const section = sections[step];
@@ -42,9 +46,41 @@ export default function InspectionRunScreen() {
     if (item.type === 'pass_fail_note' && result === 'fail') setNoteFor(item.key);
   }
 
+  async function attach(item: TemplateItem, source: 'camera' | 'library') {
+    const outcome = source === 'camera' ? await captureWithCamera() : await pickFromLibrary();
+    if (!outcome.ok) {
+      if (outcome.reason === 'denied') Alert.alert('Permission needed', outcome.message ?? 'Turn it on in Settings.');
+      else if (outcome.reason === 'failed') Alert.alert('Could not open it', outcome.message ?? 'Try again.');
+      return;
+    }
+    setPreviews((current) => ({ ...current, [item.key]: outcome.photo.uri }));
+    setPhotos((current) => ({ ...current, [item.key]: { status: 'uploading' } }));
+    try {
+      const uploaded = await uploadPhoto.upload(outcome.photo);
+      setAnswers((current) => ({
+        ...current,
+        [item.key]: { itemKey: item.key, result: current[item.key]?.result ?? 'pass', note: current[item.key]?.note, photoUrls: [uploaded.url] },
+      }));
+      setPhotos((current) => {
+        const next = { ...current };
+        delete next[item.key];
+        return next;
+      });
+    } catch (error) {
+      setPhotos((current) => ({
+        ...current,
+        [item.key]: { status: 'failed', message: error instanceof Error ? error.message : 'The upload did not finish.' },
+      }));
+    }
+  }
+
   function missingInCurrentSection(): TemplateItem[] {
     if (!section) return [];
-    return section.items.filter((item) => item.required && !answers[item.key]);
+    return section.items.filter((item) => {
+      if (!item.required) return false;
+      if (item.type === 'photo') return (answers[item.key]?.photoUrls?.length ?? 0) === 0;
+      return !answers[item.key];
+    });
   }
 
   async function next() {
@@ -63,7 +99,11 @@ export default function InspectionRunScreen() {
 
   async function finish() {
     const all = sections.flatMap((item) => item.items);
-    const missing = all.filter((item) => item.required && !answers[item.key]);
+    const missing = all.filter((item) => {
+      if (!item.required) return false;
+      if (item.type === 'photo') return (answers[item.key]?.photoUrls?.length ?? 0) === 0;
+      return !answers[item.key];
+    });
     if (missing.length > 0) {
       Alert.alert('Not finished', `${missing.length} required item${missing.length > 1 ? 's are' : ' is'} still unanswered.`);
       return;
@@ -131,6 +171,60 @@ export default function InspectionRunScreen() {
             return (
               <View key={item.key} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
                 <Text style={[styles.itemLabel, { color: colors.text }]}>{item.label}</Text>
+                {item.type === 'photo' ? (
+                  <View style={{ gap: space.sm }}>
+                    {previews[item.key] ? (
+                      <Image
+                        source={{ uri: previews[item.key] }}
+                        style={[styles.photo, { borderColor: colors.line, backgroundColor: colors.raised }]}
+                        accessibilityLabel={`${item.label}, photo taken`}
+                      />
+                    ) : null}
+                    {photos[item.key]?.status === 'uploading' ? (
+                      <View style={[styles.photoStatus, { backgroundColor: colors.raised }]}>
+                        <ActivityIndicator color={colors.muted} />
+                        <Text style={[styles.muted, { color: colors.muted }]}>Uploading the photo…</Text>
+                      </View>
+                    ) : photos[item.key]?.status === 'failed' ? (
+                      <View style={[styles.photoStatus, { backgroundColor: colors.raised, borderColor: colors.fail, borderWidth: StyleSheet.hairlineWidth }]}>
+                        <Text style={[styles.muted, { color: colors.fail }]}>
+                          {photos[item.key]?.message ?? 'The upload did not finish.'}
+                        </Text>
+                      </View>
+                    ) : answer?.photoUrls?.length ? (
+                      <Text style={[styles.muted, { color: colors.pass }]}>Photo attached.</Text>
+                    ) : null}
+                    <View style={styles.choices}>
+                      <Pressable
+                        onPress={() => void attach(item, 'camera')}
+                        disabled={photos[item.key]?.status === 'uploading'}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Take the photo for ${item.label}`}
+                        accessibilityState={{ disabled: photos[item.key]?.status === 'uploading', busy: photos[item.key]?.status === 'uploading' }}
+                        style={[styles.choice, { backgroundColor: colors.accent, borderColor: colors.accent, flex: 1 }]}
+                      >
+                        <Text style={[styles.choiceLabel, { color: colors.onAccent }]}>
+                          {answer?.photoUrls?.length ? 'Retake' : 'Take photo'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => void attach(item, 'library')}
+                        disabled={photos[item.key]?.status === 'uploading'}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Choose a photo for ${item.label}`}
+                        accessibilityState={{ disabled: photos[item.key]?.status === 'uploading' }}
+                        style={[styles.choice, { backgroundColor: colors.raised, borderColor: colors.line, flex: 1 }]}
+                      >
+                        <Text style={[styles.choiceLabel, { color: colors.text }]}>Choose</Text>
+                      </Pressable>
+                    </View>
+                    {photos[item.key]?.status === 'failed' ? (
+                      <Pressable onPress={() => void attach(item, 'library')} accessibilityRole="button" accessibilityLabel="Try the upload again">
+                        <Text style={[styles.muted, { color: colors.accent }]}>Try again</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : (
                 <View style={styles.choices}>
                   {(['pass', 'fail', 'na'] as const).map((value) => {
                     const selected = answer?.result === value;
@@ -161,8 +255,9 @@ export default function InspectionRunScreen() {
                     );
                   })}
                 </View>
+                )}
 
-                {noteFor === item.key || answer?.note ? (
+                {item.type === 'photo' ? null : noteFor === item.key || answer?.note ? (
                   <TextInput
                     value={answer?.note ?? ''}
                     onChangeText={(text) =>
@@ -231,6 +326,9 @@ const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: space.lg, gap: space.md },
   itemLabel: { fontFamily: typography.bodyMedium, fontSize: typography.size.md, lineHeight: 22 },
   choices: { flexDirection: 'row', gap: space.sm },
+  photo: { width: '100%', height: 180, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+  muted: { fontFamily: typography.body, fontSize: typography.size.sm, lineHeight: 20 },
+  photoStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md },
   choice: {
     flex: 1,
     minHeight: touchTarget,
