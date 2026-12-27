@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
+import { queryClient } from './query';
 import {
   deleteAccount as apiDeleteAccount,
   login as apiLogin,
@@ -115,6 +116,9 @@ export const useSession = create<State>((set, get) => ({
         SecureStore.setItemAsync(REFRESH_KEY, session.refreshToken),
         SecureStore.setItemAsync(USER_KEY, JSON.stringify(session.user)),
       ]);
+      // Whatever was cached belonged to the last session, or to no session at all. A new account
+      // must not see the previous one's sites for even a moment.
+      queryClient.clear();
       set({
         status: 'signedIn',
         accessToken: session.accessToken,
@@ -137,6 +141,8 @@ export const useSession = create<State>((set, get) => ({
       SecureStore.deleteItemAsync(REFRESH_KEY),
       SecureStore.deleteItemAsync(USER_KEY),
     ]);
+    // Nothing cached belongs to the next person who signs in on this phone.
+    queryClient.clear();
     set({ status: 'signedOut', user: null, accessToken: null, refreshToken: null, error: null });
   },
 
