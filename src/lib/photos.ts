@@ -82,7 +82,7 @@ export function useUploadPhoto() {
   return {
     upload: async (photo: LocalPhoto): Promise<UploadedPhoto> => {
       const prepared = await compressPhoto(photo);
-      const result = await api<{ id: string; url: string; byteSize: number }>('/api/photos', {
+      const result = await api<{ id: string; url: string; byteSize: number }>('/api/photos/upload', {
         method: 'POST',
         body: { data: prepared.base64, contentType: 'image/jpeg', width: prepared.width, height: prepared.height },
       });
