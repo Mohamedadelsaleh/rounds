@@ -1,9 +1,9 @@
 import { verify as argonVerify } from '@node-rs/argon2';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../../_lib/db';
-import { hashToken, newRefreshToken, refreshExpiry, signAccessToken } from '../../_lib/auth';
-import { fail, json, readJson, requireMethod } from '../../_lib/http';
+import { getDb } from '../_lib/db';
+import { hashToken, newRefreshToken, refreshExpiry, signAccessToken } from '../_lib/auth';
+import { fail, json, readJson, requireMethod } from '../_lib/http';
 
 type Body = { email?: string; password?: string; deviceId?: string };
 

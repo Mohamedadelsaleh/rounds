@@ -1,9 +1,9 @@
 import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../../_lib/db';
-import { requireUser } from '../../_lib/guard';
-import { fail, json, requireMethod } from '../../_lib/http';
+import { getDb } from '../_lib/db';
+import { requireUser } from '../_lib/guard';
+import { fail, json, requireMethod } from '../_lib/http';
 
 /** GET /api/templates/:id - the full checklist, sections and items included. */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
