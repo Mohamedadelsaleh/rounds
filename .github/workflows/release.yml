@@ -53,3 +53,24 @@ jobs:
             Install on an Android phone: `app-arm64-v8a.apk` on any phone from the last few years,
             `app-armeabi-v7a.apk` on an older one, `app-universal.apk` if you are not sure.
           files: out/*.apk
+
+  assert-deployed:
+    # A green build is not a deploy. On the free plan a deployment can fail after the build
+    # passes - the twelve-function ceiling is the way it bit us - and production then keeps
+    # serving the previous commit while every check stays green. This job asks production which
+    # commit it is actually running and fails when the answer is not this one.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Production must serve this commit
+        run: |
+          for attempt in $(seq 1 40); do
+            commit=$(curl -sS --max-time 15 https://rounds-one-sage.vercel.app/api/health | jq -r '.commit // empty' || true)
+            echo "attempt $attempt: production commit = ${commit:-none}"
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "production is serving $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "production is still not serving $GITHUB_SHA after about 13 minutes"
+          exit 1
