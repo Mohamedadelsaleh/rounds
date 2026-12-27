@@ -60,10 +60,23 @@ There is one codebase. The environments are builds of it, not copies of it:
 
 Vercel's free plan allows twelve serverless functions per deployment, one per file in `api/`
 (files and folders starting with `_` are not functions). The failure is silent: the build passes,
-the deploy fails afterwards, and production keeps serving the previous commit.
+the deploy fails afterwards, and production keeps serving the previous commit. The API sits on that
+ceiling today, so a new route needs a slot before it can exist.
 
-- The API is grouped into five functions: `auth`, `catalog`, `work`, `admin`, and `health`. New
-  routes go inside an existing group; public URLs are preserved with rewrites in `vercel.json`.
+Two things we know from trying to group routes, both observed on this project:
+
+- **A catch-all receives exactly one segment.** `api/catalog/[...path].ts` answered
+  `/api/catalog/sites` (401, its own handler) and 404'd `/api/catalog/sites/<id>` at Vercel's
+  router. So a catch-all can collapse routes that are one segment deep, and nothing deeper.
+- **Rewrites do not fix that.** Every public URL was rewritten explicitly in `vercel.json`, and the
+  single-segment ones worked while the two-segment ones still 404'd, because the function they
+  landed on never received the second segment.
+
+The shape that follows: a group is one function keyed on a single segment, `api/<group>/[action].ts`,
+and it can serve every route that is one segment below it (`/api/auth/login`, `/api/auth/register`).
+A route that is two segments deep stays its own file, or its URL changes. Nothing moves whose URL
+cannot be kept.
+
 - `scripts/check-api-functions.mjs` fails CI above twelve.
 - The `assert-deployed` job in the release workflow asks production which commit it is running
   and fails when the answer is not the commit that was just pushed.
@@ -75,3 +88,18 @@ works: `scripts/smoke-api.mjs` calls every public route and fails the run on any
 404 above all. It runs after every push to main, and it can be run by hand against any base URL:
 
     node scripts/smoke-api.mjs https://rounds-one-sage.vercel.app
+
+## A routing change is checked before it merges
+
+The smoke gate runs after the deploy, which is one deploy too late for anything that changes how a
+URL is matched. So a change to `api/` layout, `vercel.json`, or any path shape has one more step
+before merge:
+
+1. Push the branch and wait for its Vercel preview deployment.
+2. Call every route the change touches on the **preview** URL, signed in where the route needs it,
+   and read the status codes. A 404 is a failure even if CI is green and the build succeeded.
+3. Only then merge.
+
+This is not optional for routing. On 27 Dec a grouping merged on green CI and 404'd six public
+routes in production for ninety seconds before it was reverted; the preview would have shown it in
+one request.
