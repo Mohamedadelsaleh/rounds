@@ -75,6 +75,14 @@ export async function register(email: string, password: string, name: string): P
   });
 }
 
+/**
+ * Deletes the signed-in account. There is no id in the call: the account is the token's owner, so
+ * this can only ever reach the caller's own.
+ */
+export async function deleteAccount(accessToken: string, password: string): Promise<{ ok: boolean }> {
+  return raw('/api/auth/account', { method: 'DELETE', body: { password }, accessToken });
+}
+
 export async function refreshSession(
   refreshToken: string,
   deviceId: string,
