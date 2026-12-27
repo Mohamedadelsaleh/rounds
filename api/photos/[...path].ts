@@ -26,6 +26,34 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED = new Set(['image/jpeg', 'image/png']);
 
 /**
+ * What the bytes actually are, not what the client said they were.
+ *
+ * A photo is evidence, so the server decides. JPEG starts FF D8 FF, PNG starts the eight-byte
+ * signature. Anything else is not an image and is refused, which also keeps this route from
+ * becoming a blob store on the app's own domain.
+ */
+function sniff(bytes: Buffer): 'image/jpeg' | 'image/png' | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  return null;
+}
+
+/** The stored bytes as they went in. The driver hands a BSON Binary back, not a Buffer. */
+function storedBytes(value: unknown): Buffer {
+  if (Buffer.isBuffer(value)) return value;
+  const binary = value as { buffer?: Uint8Array; value?: () => unknown } | null;
+  if (binary?.buffer) return Buffer.from(binary.buffer);
+  if (typeof binary?.value === 'function') return Buffer.from(binary.value() as Uint8Array);
+  return Buffer.from(value as Uint8Array);
+}
+
+/**
  * POST /api/photos
  *
  * Stores one photo for the signed-in inspector and returns its id. Photos live in the same
@@ -66,10 +94,17 @@ async function upload(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
+  // The client's contentType is a claim. The bytes are the fact.
+  const detected = sniff(bytes);
+  if (!detected) {
+    fail(res, 400, 'not_an_image', 'Those bytes are not a JPEG or PNG image.');
+    return;
+  }
+
   const db = await getDb();
   const result = await db.collection('photos').insertOne({
     inspectorId: userId,
-    contentType,
+    contentType: detected,
     bytes,
     byteSize: bytes.byteLength,
     width: typeof body?.width === 'number' ? body.width : null,
@@ -102,8 +137,8 @@ async function serve(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const bytes = photo.bytes as unknown as Buffer;
-  res.setHeader('content-type', (photo.contentType as string) ?? 'image/jpeg');
+  const bytes = storedBytes(photo.bytes);
+  res.setHeader('content-type', sniff(bytes) ?? (photo.contentType as string) ?? 'image/jpeg');
   res.setHeader('content-length', String(bytes.byteLength));
   res.setHeader('cache-control', 'private, max-age=31536000, immutable');
   res.status(200).send(bytes);
