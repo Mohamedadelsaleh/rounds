@@ -88,3 +88,8 @@ jobs:
           node-version: 22
       - name: Every public route must answer
         run: node scripts/smoke-api.mjs
+      - name: The auth claims must hold
+        # Sign-up, no enumeration, sign-in, the starter site, deleting your own account, and the
+        # refusal to delete anyone else's. The script creates its accounts and deletes them again,
+        # so a run leaves the database as it found it.
+        run: node scripts/auth-flow.mjs
