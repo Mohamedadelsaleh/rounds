@@ -67,6 +67,14 @@ export async function login(email: string, password: string, deviceId: string): 
   });
 }
 
+/** Creates an account. The API answers the same way whether the email was free or taken. */
+export async function register(email: string, password: string, name: string): Promise<void> {
+  await raw('/api/auth/register', {
+    method: 'POST',
+    body: { email: email.trim().toLowerCase(), password, name: name.trim() },
+  });
+}
+
 export async function refreshSession(
   refreshToken: string,
   deviceId: string,

@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
-import { login as apiLogin, logout as apiLogout, me as apiMe, type Session, type User } from './api';
+import { login as apiLogin, logout as apiLogout, me as apiMe, register as apiRegister, type Session, type User } from './api';
 
 const ACCESS_KEY = 'rounds.accessToken';
 const REFRESH_KEY = 'rounds.refreshToken';
@@ -17,6 +17,7 @@ type State = {
   error: string | null;
   hydrate: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<boolean>;
+  signUp: (name: string, email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   setTokens: (tokens: { accessToken: string; refreshToken: string }) => Promise<void>;
 };
@@ -60,6 +61,24 @@ export const useSession = create<State>((set, get) => ({
     } catch {
       await get().signOut();
     }
+  },
+
+  /**
+   * Creates the account, then signs in with the same credentials.
+   *
+   * The API never says whether an address was already taken, so the honest test of "is this
+   * account mine" is the sign-in that follows: it works if the account was created, and fails
+   * with the generic message if the address belonged to someone else.
+   */
+  signUp: async (name, email, password) => {
+    set({ error: null });
+    try {
+      await apiRegister(email, password, name);
+    } catch (signUpError) {
+      set({ error: signUpError instanceof Error ? signUpError.message : 'Could not create the account.' });
+      return false;
+    }
+    return get().signIn(email, password);
   },
 
   signIn: async (email, password) => {
