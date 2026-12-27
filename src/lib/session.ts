@@ -1,7 +1,15 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
-import { login as apiLogin, logout as apiLogout, me as apiMe, register as apiRegister, type Session, type User } from './api';
+import {
+  deleteAccount as apiDeleteAccount,
+  login as apiLogin,
+  logout as apiLogout,
+  me as apiMe,
+  register as apiRegister,
+  type Session,
+  type User,
+} from './api';
 
 const ACCESS_KEY = 'rounds.accessToken';
 const REFRESH_KEY = 'rounds.refreshToken';
@@ -18,6 +26,7 @@ type State = {
   hydrate: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<boolean>;
   signUp: (name: string, email: string, password: string) => Promise<boolean>;
+  deleteAccount: (password: string) => Promise<{ ok: boolean; message?: string }>;
   signOut: () => Promise<void>;
   setTokens: (tokens: { accessToken: string; refreshToken: string }) => Promise<void>;
 };
@@ -79,6 +88,22 @@ export const useSession = create<State>((set, get) => ({
       return false;
     }
     return get().signIn(email, password);
+  },
+
+  /**
+   * Deletes the account and clears the session. The password is checked by the API, not here: this
+   * only carries it, so a stray call without it cannot delete anything.
+   */
+  deleteAccount: async (password: string) => {
+    const accessToken = get().accessToken;
+    if (!accessToken) return { ok: false, message: 'You are not signed in.' };
+    try {
+      await apiDeleteAccount(accessToken, password);
+    } catch (deleteError) {
+      return { ok: false, message: deleteError instanceof Error ? deleteError.message : 'Could not delete the account.' };
+    }
+    await get().signOut();
+    return { ok: true };
   },
 
   signIn: async (email, password) => {
