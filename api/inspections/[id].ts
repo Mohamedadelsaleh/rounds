@@ -1,22 +1,18 @@
 import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import { getDb } from '../../_lib/db';
-import { requireUser } from '../../_lib/guard';
-import { fail, json, readJson, requireMethod } from '../../_lib/http';
+import { getDb } from '../_lib/db';
+import { requireUser } from '../_lib/guard';
+import { fail, json, readJson, requireMethod } from '../_lib/http';
 
 type Response = { itemKey: string; result: 'pass' | 'fail' | 'na'; note?: string; photoUrls?: string[] };
 type Body = { responses?: Response[] };
 
-type Item = { key: string; type?: string; required?: boolean };
+type Item = { key: string; required?: boolean };
 
-/**
- * The server computes the score from the answers. A client-sent score is never trusted.
- * Photo items are evidence, not pass/fail answers: they are never scored, but a required one
- * still blocks submit until it has at least one photo attached.
- */
+/** The server computes the score from the answers. A client-sent score is never trusted. */
 function scoreResponses(sections: { items: Item[] }[], responses: Response[]) {
-  const items = sections.flatMap((section) => section.items).filter((item) => item.type !== 'photo');
+  const items = sections.flatMap((section) => section.items);
   const byKey = new Map(responses.map((response) => [response.itemKey, response]));
   let passed = 0;
   let failed = 0;
@@ -32,12 +28,6 @@ function scoreResponses(sections: { items: Item[] }[], responses: Response[]) {
     if (answer.result === 'pass') passed += 1;
     else if (answer.result === 'fail') failed += 1;
     else na += 1;
-  }
-
-  const photoItems = sections.flatMap((section) => section.items).filter((item) => item.type === 'photo');
-  for (const item of photoItems) {
-    const answer = byKey.get(item.key);
-    if (item.required && (answer?.photoUrls?.length ?? 0) === 0) missing.push(item.key);
   }
 
   return { passed, failed, na, total: items.length, missing };
@@ -86,15 +76,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = await readJson<Body>(req);
     if (!Array.isArray(body?.responses)) {
       fail(res, 400, 'invalid_request', 'Send the answers as a list.');
-      return;
-    }
-    // Photos are referenced by the id this API handed out. Anything else is rejected rather than
-    // stored, so an answer can never point at a photo the inspector does not own.
-    const badPhoto = body.responses.some((response) =>
-      (response.photoUrls ?? []).some((url) => !/^\/api\/photos\/[0-9a-f]{24}$/.test(url)),
-    );
-    if (badPhoto) {
-      fail(res, 400, 'bad_photo_url', 'Photos must be the ids this API returned.');
       return;
     }
     await inspections.updateOne({ _id: inspection._id }, { $set: { responses: body.responses, updatedAt: new Date() } });
