@@ -89,17 +89,23 @@ works: `scripts/smoke-api.mjs` calls every public route and fails the run on any
 
     node scripts/smoke-api.mjs https://rounds-one-sage.vercel.app
 
-## A routing change is checked before it merges
+## How a routing change is proven
 
 The smoke gate runs after the deploy, which is one deploy too late for anything that changes how a
-URL is matched. So a change to `api/` layout, `vercel.json`, or any path shape has one more step
-before merge:
+URL is matched: production serves the wrong routes until someone notices. The Vercel preview
+deployment is not a substitute - on this project preview URLs answer with Vercel's own
+authentication page, so a plain request never reaches the API.
 
-1. Push the branch and wait for its Vercel preview deployment.
-2. Call every route the change touches on the **preview** URL, signed in where the route needs it,
-   and read the status codes. A 404 is a failure even if CI is green and the build succeeded.
-3. Only then merge.
+So the sequence for any change to the `api/` layout, `vercel.json`, or a path shape is:
 
-This is not optional for routing. On 27 Dec a grouping merged on green CI and 404'd six public
-routes in production for ninety seconds before it was reverted; the preview would have shown it in
-one request.
+1. CI green (typecheck, function budget, the debug build). Necessary, never sufficient.
+2. Merge, then watch `assert-deployed` until production reports the new commit.
+3. Run `node scripts/smoke-api.mjs` against production. Any unexpected status, 404 above all,
+   means the change is wrong: revert the merge commit immediately and say so.
+4. Call the routes the change touched **signed in**, with a real token, and read the codes. The
+   smoke gate only covers unauthenticated shapes; a route can answer 401 correctly and still be
+   broken for the person using it.
+
+This is what happened on 27 Dec: a grouping merged on green CI and 404'd six public routes in
+production for ninety seconds before it was reverted. Steps 3 and 4 are what caught it.
+
