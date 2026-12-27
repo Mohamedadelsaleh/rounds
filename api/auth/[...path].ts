@@ -16,7 +16,7 @@ import refresh from '../_routes/auth/refresh';
  * and /api/me reaches this file through a rewrite in vercel.json.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = segments(req);
+  const path = segments(req, 'auth');
   const route = path[0];
 
   if (route === 'login' && path.length === 1) return login(req, res);

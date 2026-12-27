@@ -1,15 +1,17 @@
 import type { VercelRequest } from '@vercel/node';
 
 /**
- * The path segments a group catch-all was called with, after the group name.
+ * The route segments a group function was called with, after the group name.
  *
- * Vercel does not hand these over in one shape, and it does not hand them over at all for an
- * optional catch-all ([[...path]]) - the file deploys, the function runs, and every route inside
- * it answers 404 because the segments are missing. Two lessons are in here: use a required
- * catch-all, and never trust that the parameter arrived. The URL is the fallback, and it is the
- * one thing that is always true.
+ * Three shapes have to work here, and each one has caught this API out once:
+ * - a direct call to a catch-all, /api/auth/login, where the parameter may or may not arrive
+ * - a rewritten call, /api/sites -> /api/catalog/sites, where it never arrives and the URL is
+ *   the only record of what was asked for
+ * - an optional catch-all, which registers as a function but never receives anything at all
+ *
+ * So the URL is the source of truth and the parameter is only a shortcut.
  */
-export function segments(req: VercelRequest): string[] {
+export function segments(req: VercelRequest, group: string): string[] {
   const raw = (req.query as Record<string, unknown>).path;
   if (Array.isArray(raw)) {
     const parts = raw.filter((part): part is string => typeof part === 'string' && part.length > 0);
@@ -18,8 +20,8 @@ export function segments(req: VercelRequest): string[] {
     return raw.split('/').filter(Boolean);
   }
 
-  // /api/<group>/<rest> - the rest is what the dispatcher needs.
-  const path = (req.url ?? '').split('?')[0];
-  const parts = path.split('/').filter(Boolean);
-  return parts.slice(2);
+  const parts = (req.url ?? '').split('?')[0].split('/').filter(Boolean);
+  const at = parts.indexOf(group);
+  // /api/<group>/<rest> when called directly, /api/<rest> when reached through a rewrite.
+  return at >= 0 ? parts.slice(at + 1) : parts.slice(1);
 }

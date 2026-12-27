@@ -15,7 +15,7 @@ import photos from '../_routes/work/photos';
  * instead of spending another slot.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = segments(req);
+  const path = segments(req, 'work');
 
   if (path[0] === 'inspections' && path.length === 1) return inspectionsIndex(req, res);
   if (path[0] === 'inspections' && path.length === 2) {

@@ -13,7 +13,7 @@ import templatesId from '../_routes/catalog/templates-id';
  * vercel.json; the handlers below are the same files that used to be their own functions.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = segments(req);
+  const path = segments(req, 'catalog');
 
   if (path[0] === 'sites' && path.length === 1) return sitesIndex(req, res);
   if (path[0] === 'sites' && path.length === 2) {
