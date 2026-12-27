@@ -1,3 +1,4 @@
+import { ObjectId } from 'mongodb';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 import { getDb } from '../_lib/db';
@@ -12,7 +13,14 @@ type Body = {
   height?: number;
 };
 
-/** 2 MB of encoded bytes. The app compresses to roughly 200 KB, so this is a ceiling, not a target. */
+/**
+ * /api/photos and /api/photos/:id
+ *
+ * One serverless function for both verbs on purpose: the free plan allows twelve functions per
+ * deployment and the app sits on that ceiling, so a route that only ever needs two small branches
+ * does not get two files. POST stores one compressed photo for the signed-in inspector, GET serves
+ * it back to its owner and answers 404 for anyone else.
+ */
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED = new Set(['image/jpeg', 'image/png']);
 
@@ -23,7 +31,7 @@ const ALLOWED = new Set(['image/jpeg', 'image/png']);
  * database as everything else: no third-party account, no card, nothing to expire. The bytes are
  * only ever served back through GET /api/photos/:id, which checks the owner.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function upload(req: VercelRequest, res: VercelResponse) {
   if (!requireMethod(req, res, 'POST')) return;
   const userId = await requireUser(req, res);
   if (!userId) return;
@@ -73,4 +81,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     url: `/api/photos/${String(result.insertedId)}`,
     byteSize: bytes.byteLength,
   });
+}
+
+async function serve(req: VercelRequest, res: VercelResponse) {
+  if (!requireMethod(req, res, 'GET')) return;
+  const userId = await requireUser(req, res);
+  if (!userId) return;
+
+  const id = Array.isArray(req.query.path) ? String(req.query.path[0] ?? '') : '';
+  if (!ObjectId.isValid(id)) {
+    fail(res, 400, 'invalid_id', 'That photo id is not valid.');
+    return;
+  }
+
+  const db = await getDb();
+  const photo = await db.collection('photos').findOne({ _id: new ObjectId(id), inspectorId: userId });
+  if (!photo) {
+    fail(res, 404, 'photo_not_found', 'That photo is not yours.');
+    return;
+  }
+
+  const bytes = photo.bytes as unknown as Buffer;
+  res.setHeader('content-type', (photo.contentType as string) ?? 'image/jpeg');
+  res.setHeader('content-length', String(bytes.byteLength));
+  res.setHeader('cache-control', 'private, max-age=31536000, immutable');
+  res.status(200).send(bytes);
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const path = Array.isArray(req.query.path) ? req.query.path.filter(Boolean) : [];
+  if (req.method === 'POST' && path.length === 0) return upload(req, res);
+  if (req.method === 'GET' && path.length === 1) return serve(req, res);
+  res.setHeader('allow', 'GET, POST');
+  fail(res, 405, 'method_not_allowed', 'POST /api/photos to upload, GET /api/photos/:id to read one back.');
 }
