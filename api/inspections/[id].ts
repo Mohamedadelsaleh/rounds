@@ -165,6 +165,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  res.setHeader('allow', 'GET, PATCH, POST');
-  fail(res, 405, 'method_not_allowed', 'Use GET, PATCH, or POST with action=submit.');
+  // A draft can be thrown away by the person who started it. Not a submitted inspection: that is
+  // the record, and a record you can delete is not evidence of anything.
+  if (req.method === 'DELETE') {
+    if (inspection.status === 'submitted') {
+      fail(res, 409, 'already_submitted', 'A submitted inspection cannot be deleted.');
+      return;
+    }
+    const responses = (inspection.responses ?? []) as { photoUrls?: string[] }[];
+    const photoIds = responses
+      .flatMap((response) => response.photoUrls ?? [])
+      .map((url) => url.split('/').pop() ?? '')
+      .filter((photoId) => ObjectId.isValid(photoId));
+    if (photoIds.length > 0) {
+      await db.collection('photos').deleteMany({ _id: { $in: photoIds.map((photoId) => new ObjectId(photoId)) }, inspectorId: userId });
+    }
+    await inspections.deleteOne({ _id: inspection._id, inspectorId: userId });
+    json(res, 200, { ok: true, discarded: String(inspection._id) });
+    return;
+  }
+
+  res.setHeader('allow', 'GET, PATCH, POST, DELETE');
+  fail(res, 405, 'method_not_allowed', 'Use GET, PATCH, DELETE, or POST with action=submit.');
 }

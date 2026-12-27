@@ -22,16 +22,23 @@ export async function listInspections(req: VercelRequest, res: VercelResponse) {
 
   json(res, 200, {
     count: rows.length,
-    inspections: rows.map((row) => ({
-      id: String(row._id),
-      siteId: String(row.siteId),
-      siteName: row.siteName,
-      templateName: row.templateName,
-      status: row.status,
-      startedAt: row.startedAt,
-      submittedAt: row.submittedAt ?? null,
-      score: row.score ?? null,
-    })),
+    inspections: rows.map((row) => {
+      const responses = (row.responses ?? []) as { photoUrls?: string[] }[];
+      const photoUrls = responses.flatMap((response) => response.photoUrls ?? []);
+      return {
+        id: String(row._id),
+        siteId: String(row.siteId),
+        siteName: row.siteName,
+        templateName: row.templateName,
+        status: row.status,
+        startedAt: row.startedAt,
+        submittedAt: row.submittedAt ?? null,
+        score: row.score ?? null,
+        // The list promises the score and the photos, so it carries both.
+        photoCount: photoUrls.length,
+        firstPhotoUrl: photoUrls[0] ?? null,
+      };
+    }),
   });
 }
 

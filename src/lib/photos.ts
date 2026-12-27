@@ -1,6 +1,8 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import { API_BASE_URL } from './config';
+import { useSession } from './session';
 import { useApi } from './use-api';
 
 /** Long edge of the stored photo. A 4 MB phone photo becomes roughly 200 KB at this width. */
@@ -89,4 +91,17 @@ export function useUploadPhoto() {
       return { url: result.url, byteSize: result.byteSize };
     },
   };
+}
+
+/**
+ * A stored photo as an <Image> source.
+ *
+ * GET /api/photos/:id answers with the bytes and needs the bearer token, so the source carries
+ * the headers. This is the one place that builds it, so every screen shows the same photo the
+ * same way.
+ */
+export function usePhotoSource(url: string | null | undefined) {
+  const accessToken = useSession((state) => state.accessToken);
+  if (!url || !accessToken) return null;
+  return { uri: `${API_BASE_URL}${url}`, headers: { Authorization: `Bearer ${accessToken}` } };
 }

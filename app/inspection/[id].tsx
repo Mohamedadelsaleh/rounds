@@ -3,8 +3,15 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useInspection, useSaveAnswers, useSubmitInspection, type Answer, type TemplateItem } from '../../src/lib/inspections';
-import { captureWithCamera, pickFromLibrary, useUploadPhoto } from '../../src/lib/photos';
+import {
+  useDiscardInspection,
+  useInspection,
+  useSaveAnswers,
+  useSubmitInspection,
+  type Answer,
+  type TemplateItem,
+} from '../../src/lib/inspections';
+import { captureWithCamera, pickFromLibrary, usePhotoSource, useUploadPhoto } from '../../src/lib/photos';
 import { useTheme } from '../../src/theme/ThemeProvider';
 import { radius, space, touchTarget, type as typography } from '../../src/theme/tokens';
 
@@ -24,6 +31,7 @@ export default function InspectionRunScreen() {
   const { data, isLoading, isError, error, refetch } = useInspection(id);
   const saveAnswers = useSaveAnswers(id ?? '');
   const submit = useSubmitInspection(id ?? '');
+  const discard = useDiscardInspection(id ?? '');
 
   const [answers, setAnswers] = useState<Answers>({});
   const [step, setStep] = useState(0);
@@ -36,6 +44,9 @@ export default function InspectionRunScreen() {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const uploadPhoto = useUploadPhoto();
 
+  // A submitted inspection is the record. It opens read-only: no verdict can be changed and no
+  // photo can be replaced after the inspector has signed it off.
+  const readOnly = data?.status === 'submitted';
   const sections = data?.sections ?? [];
   const section = sections[step];
   const totalItems = sections.reduce((sum, item) => sum + item.items.length, 0);
@@ -115,6 +126,26 @@ export default function InspectionRunScreen() {
     else await finish();
   }
 
+  function confirmDiscard() {
+    Alert.alert('Discard this draft?', 'The answers and photos in it are deleted. A submitted inspection cannot be discarded.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await discard.mutateAsync();
+              router.back();
+            } catch (discardError) {
+              Alert.alert('Could not discard it', discardError instanceof Error ? discardError.message : 'Try again.');
+            }
+          })();
+        },
+      },
+    ]);
+  }
+
   async function finish() {
     const all = sections.flatMap((item) => item.items);
     const missing = all.filter((item) => {
@@ -167,7 +198,24 @@ export default function InspectionRunScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: true, title: data.templateName }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: data.templateName,
+          headerRight: readOnly
+            ? undefined
+            : () => (
+                <Pressable
+                  onPress={confirmDiscard}
+                  accessibilityRole="button"
+                  accessibilityLabel="Discard this draft"
+                  hitSlop={8}
+                >
+                  <Text style={{ color: colors.fail, fontFamily: typography.bodyMedium, fontSize: typography.size.sm }}>Discard</Text>
+                </Pressable>
+              ),
+        }}
+      />
       <View style={{ flex: 1, backgroundColor: colors.ground }}>
         <View style={styles.progressWrap}>
           <View style={[styles.progressTrack, { backgroundColor: colors.raised }]}>
@@ -197,7 +245,9 @@ export default function InspectionRunScreen() {
                         style={[styles.photo, { borderColor: colors.line, backgroundColor: colors.raised }]}
                         accessibilityLabel={`${item.label}, photo taken`}
                       />
-                    ) : null}
+                    ) : (
+                      <StoredPhoto url={answer?.photoUrls?.[0]} label={item.label} />
+                    )}
                     {photos[item.key]?.status === 'uploading' ? (
                       <View style={[styles.photoStatus, { backgroundColor: colors.raised }]}>
                         <ActivityIndicator color={colors.muted} />
@@ -209,9 +259,8 @@ export default function InspectionRunScreen() {
                           {photos[item.key]?.message ?? 'The upload did not finish.'}
                         </Text>
                       </View>
-                    ) : answer?.photoUrls?.length ? (
-                      <Text style={[styles.muted, { color: colors.pass }]}>Photo attached.</Text>
                     ) : null}
+                    {readOnly ? null : (
                     <View style={styles.choices}>
                       <Pressable
                         onPress={() => void attach(item, 'camera')}
@@ -236,11 +285,24 @@ export default function InspectionRunScreen() {
                         <Text style={[styles.choiceLabel, { color: colors.text }]}>Choose</Text>
                       </Pressable>
                     </View>
-                    {photos[item.key]?.status === 'failed' ? (
+                    )}
+                    {readOnly ? null : photos[item.key]?.status === 'failed' ? (
                       <Pressable onPress={() => void attach(item, 'library')} accessibilityRole="button" accessibilityLabel="Try the upload again">
                         <Text style={[styles.muted, { color: colors.accent }]}>Try again</Text>
                       </Pressable>
                     ) : null}
+                  </View>
+                ) : readOnly ? (
+                  <View style={[styles.verdict, { borderColor: colors.line, backgroundColor: colors.raised }]}>
+                    <Text style={[styles.choiceLabel, { color: resultColor(answer?.result, colors) }]}>
+                      {answer?.result === 'pass'
+                        ? 'Pass'
+                        : answer?.result === 'fail'
+                          ? 'Fail'
+                          : answer?.result === 'na'
+                            ? 'Not applicable'
+                            : 'Not answered'}
+                    </Text>
                   </View>
                 ) : (
                 <View style={styles.choices}>
@@ -275,7 +337,11 @@ export default function InspectionRunScreen() {
                 </View>
                 )}
 
-                {item.type === 'photo' ? null : noteFor === item.key || notes[item.key] !== undefined || answer?.note ? (
+                {item.type === 'photo' ? null : readOnly ? (
+                  answer?.note ? (
+                    <Text style={[styles.muted, { color: colors.text }]}>{answer.note}</Text>
+                  ) : null
+                ) : noteFor === item.key || notes[item.key] !== undefined || answer?.note ? (
                   <TextInput
                     value={notes[item.key] ?? answer?.note ?? ''}
                     onChangeText={(text) => setNotes((current) => ({ ...current, [item.key]: text }))}
@@ -294,6 +360,14 @@ export default function InspectionRunScreen() {
           })}
         </ScrollView>
 
+        {readOnly ? (
+          <View style={[styles.footer, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+            <Text style={[styles.muted, { color: colors.muted, flex: 1 }]}>
+              Submitted {data.submittedAt ? new Date(data.submittedAt).toLocaleString() : ''}
+              {data.score ? ` · ${data.score.passed} passed, ${data.score.failed} failed, ${data.score.na} n/a` : ''}
+            </Text>
+          </View>
+        ) : (
         <View style={[styles.footer, { backgroundColor: colors.surface, borderColor: colors.line }]}>
           {step > 0 ? (
             <Pressable
@@ -323,8 +397,23 @@ export default function InspectionRunScreen() {
             )}
           </Pressable>
         </View>
+        )}
       </View>
     </>
+  );
+}
+
+/** The photo as the server has it, for a draft reopened or an inspection already submitted. */
+function StoredPhoto({ url, label }: { url: string | null | undefined; label: string }) {
+  const { colors } = useTheme();
+  const source = usePhotoSource(url);
+  if (!source) return null;
+  return (
+    <Image
+      source={source}
+      style={[styles.photo, { borderColor: colors.line, backgroundColor: colors.raised }]}
+      accessibilityLabel={`${label}, stored photo`}
+    />
   );
 }
 
@@ -359,6 +448,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.body,
     fontSize: typography.size.sm,
     textAlignVertical: 'top',
+  },
+  verdict: {
+    minHeight: touchTarget,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addNote: { fontFamily: typography.body, fontSize: typography.size.xs, textDecorationLine: 'underline' },
   footer: {
